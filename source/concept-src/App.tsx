@@ -120,6 +120,41 @@ const T = {
   concept: { en: 'Design concept preview. Same content as the live site, new design.', ar: 'معاينة تصور تصميم. نفس محتوى الموقع الحالي بتصميم جديد.' },
 };
 
+/* counts a figure up once, the first time it comes into view */
+function Counter({ value }: { value: number }) {
+  const ref = useRef<HTMLElement>(null);
+  const [n, setN] = useState(value);
+  useLayoutEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setN(0);
+  }, []);
+  useEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = ref.current;
+    if (!el) return;
+    let done = false;
+    /* if the count never runs (no observer, or it never comes into view), the true figure is still on screen */
+    const guard = setTimeout(() => { if (!done) { done = true; setN(value); } }, 2000);
+    const run = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(guard);
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const p = Math.min(1, (now - t0) / 900);
+        setN(Math.round(value * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+    if (typeof IntersectionObserver === 'undefined') { run(); return () => clearTimeout(guard); }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { threshold: 0.35 });
+    io.observe(el);
+    return () => { io.disconnect(); clearTimeout(guard); };
+  }, [value]);
+  return <b ref={ref}>{n}</b>;
+}
+
 export function App() {
   const [lang, setLang] = useState<'en' | 'ar'>(typeof location !== 'undefined' && location.pathname.indexOf('/ar') === 0 ? 'ar' : 'en');
   const [openVal, setOpenVal] = useState<number | null>(null);
@@ -137,6 +172,9 @@ export function App() {
   const togglePath = (k: string) => (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a,button')) return; setPickPath(pickPath === k ? null : k); };
   const [pickCert, setPickCert] = useState<number | null>(null);
   const [pickGrow, setPickGrow] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [walk, setWalk] = useState(1);
+  const stepsRef = useRef<HTMLOListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const setOpen = (p: Product | null, el?: HTMLElement) => {
@@ -157,6 +195,31 @@ export function App() {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [open]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    const w = () => { if (window.innerWidth >= 768) setMenuOpen(false); };
+    window.addEventListener('keydown', k);
+    window.addEventListener('resize', w);
+    return () => { window.removeEventListener('keydown', k); window.removeEventListener('resize', w); };
+  }, [menuOpen]);
+  useEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setWalk(1); return; }
+    const el = stepsRef.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      setWalk(Math.max(0, Math.min(1, (vh * 0.88 - r.top) / Math.max(1, r.height * 0.9))));
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
   useEffect(() => {
     setReady(false);
     if (!open || !rootRef.current) return;
@@ -200,12 +263,13 @@ export function App() {
     <div className="mx" ref={rootRef} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
       <header className="mx-hero">
         <div className="mx-glow" />
-        <nav className="mx-nav">
+        <nav className={`mx-nav ${menuOpen ? 'is-open' : ''}`}>
           <img className="mx-logo" src={logo} alt="Moxyra Pharma" />
-          <div className="mx-links">
-            {T.nav.map(([id, l]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }}>{x(l)}</a>)}
+          <div id="mx-links" className={`mx-links ${menuOpen ? 'is-open' : ''}`}>
+            {T.nav.map(([id, l]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); setMenuOpen(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }}>{x(l)}</a>)}
           </div>
-          <button type="button" className="mx-lang" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{lang === 'en' ? 'العربية' : 'English'}</button>
+          <button type="button" className="mx-lang" onClick={() => { setMenuOpen(false); setLang(lang === 'en' ? 'ar' : 'en'); }}>{lang === 'en' ? 'العربية' : 'English'}</button>
+          <button type="button" className={`mx-burger ${menuOpen ? 'is-open' : ''}`} aria-expanded={menuOpen} aria-controls="mx-links" aria-label={lang === 'en' ? 'Menu' : 'القائمة'} onClick={() => setMenuOpen(!menuOpen)}><span /></button>
         </nav>
         <div className="mx-hero-grid">
           <div className="mx-hero-copy">
@@ -229,7 +293,7 @@ export function App() {
         <div className="mx-stats">
           {(['all', 'available', 'licensed', 'supp'] as const).map((k) => (
             <button type="button" key={k} className="mx-stat" onClick={() => statClick(k)}>
-              <b>{k === 'all' ? products.length : secCount(k)}</b><span>{x(T.statL[k])}</span><i aria-hidden="true">{lang === 'en' ? '↓' : '↓'}</i>
+              <Counter value={k === 'all' ? products.length : secCount(k)} /><span>{x(T.statL[k])}</span><i aria-hidden="true">{lang === 'en' ? '↓' : '↓'}</i>
             </button>
           ))}
         </div>
@@ -352,7 +416,7 @@ export function App() {
           </div>
           <div>
             <h3 className="mx-sub mx-light">{x(T.growH)}</h3>
-            <ol className="mx-steps">
+            <ol className="mx-steps" ref={stepsRef} style={{ '--walk': walk } as React.CSSProperties}>
               {T.grow.map((g, i) => <li key={g.en}><button type="button" aria-pressed={pickGrow === i} className={`mx-step ${pickGrow === i ? 'is-on' : ''}`} onClick={() => setPickGrow(pickGrow === i ? null : i)}><span>{i + 1}</span><b>{x(g)}</b><i aria-hidden="true">✓</i></button></li>)}
             </ol>
           </div>

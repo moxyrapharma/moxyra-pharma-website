@@ -27,3 +27,16 @@ Every file in the repository root (`ar/ en/ assets/ cover.jpg logo.jpg maintenan
 ## Image replacement (review copy, Nov 23 2026)
 - Replaced the 14 product images in `site/assets/img/` (480 and 900 px WebP, same file names) with derived copies of the owner's newer marketing images. Conditioner was padded at the sides to 4:5 (no bottle cropping). Baseline regenerated.
 - Fit correction: brand cards now use the owner's brand group images (new files `brand-*.webp`, card image ratio 16:9 so nothing is cropped); conditioner card uses contain (original 2:3 image, no padding or edit).
+
+## Mobile menu and the how-we-grow walk (Jan 1 2027)
+Requested: the homepage had no navigation at all on a phone (the five links are `display:none` below 768px and there was no menu button), and the "How we grow" list should open stage by stage on scroll, the way the reference site does.
+
+- `source/concept-src/App.tsx`
+  - `menuOpen` state and a `.mx-burger` button in `nav.mx-nav`, after the language button: `aria-expanded`, `aria-controls="mx-links"`, `aria-label` in the current language. The menu closes on a link tap, on the language switch, on Escape, and when the window grows past 768px.
+  - `Counter` component for the four hero figures: counts up once from 0 when the figure first comes into view. A 2s guard writes the true figure if the count never runs, so the numbers on screen are always the real ones. With `prefers-reduced-motion: reduce` it renders the figure and never animates.
+  - the steps list gets `--walk` (0 to 1) from a passive, rAF-throttled scroll listener; reduced motion pins it at 1.
+- `source/concept-src/style.css` (round 8): burger and open-panel styles inside the existing `max-width:767px` block (`order:3` keeps the panel under the logo and buttons, `border-radius:26px` on the open nav), and the walk itself — a connector line that fills with `--walk`, each step fading in at its own threshold, all inside `prefers-reduced-motion:no-preference`. `--walk` defaults to 1, so with no JS and with motion reduced the list is fully lit and readable.
+- `source/concept-src/index.html`: the entry was `src="/src/main.tsx"` (a leftover from another project layout); this project keeps `main.tsx` at its root, so the build could not run. Now `src="./main.tsx"`. No effect on output.
+- `site/`: rebuilt. New bundle `app/index-DFZaI2iJ.js` and stylesheet `app/index-qyZkg9KP.css`; `en/index.html` and `ar/index.html` point at them. Product pages, images, PDFs and the legacy files are untouched.
+- `source/baseline.sha256`: regenerated. It had drifted before this change — `verify.py` was reporting 13 changed files and 60 files missing from the baseline (the product pages, the PDFs, `app/`), so it could not pass. It now covers all 111 files in `site/` and passes.
+- To rebuild: the images the source imports must be present in `source/concept-src/photos/`. They are not tracked here (size rule). The built copies in `site/app/` are byte-identical to the originals and can be renamed back: `logo-4wvwLmu7.png` → `logo.png`, `conditioner-hero-SYjYH7_Q.webp` → `conditioner-hero.webp`, and so on.
