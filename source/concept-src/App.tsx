@@ -306,7 +306,7 @@ export function App() {
         <div className="mx-hero-grid">
           <div className="mx-hero-copy">
             <p className="mx-eyebrow">{x(T.eyebrow)}</p>
-            <h1>{x(T.h1).split(' ').map((w, i) => <span key={i} className="mx-w" style={rv(i)}>{w}</span>)}</h1>
+            <h1>{x(T.h1).split(' ').map((w, i) => <React.Fragment key={i}>{i > 0 ? ' ' : ''}<span className="mx-w" style={rv(i)}>{w}</span></React.Fragment>)}</h1>
             <p className="mx-lead">{x(T.lead)}</p>
             <div className="mx-cta">
               <button type="button" className="mx-btn mx-btn-light" onClick={() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })}>{x(T.cta1)}</button>
