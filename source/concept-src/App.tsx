@@ -120,6 +120,52 @@ const T = {
   concept: { en: 'Design concept preview. Same content as the live site, new design.', ar: 'معاينة تصور تصميم. نفس محتوى الموقع الحالي بتصميم جديد.' },
 };
 
+/* stagger index for anything that rises in as it is reached */
+const rv = (i = 0) => ({ ['--i' as any]: i } as React.CSSProperties);
+
+/* the certification seal draws itself once its card is in view */
+function Seal() {
+  return (
+    <svg className="mx-seal" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9.4" pathLength={1} />
+      <path d="M7.7 12.3l2.9 2.9 5.7-6" pathLength={1} />
+    </svg>
+  );
+}
+
+/* counts a figure up once, the first time it comes into view */
+function Counter({ value }: { value: number }) {
+  const ref = useRef<HTMLElement>(null);
+  const [n, setN] = useState(value);
+  useEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = ref.current;
+    if (!el) return;
+    let done = false;
+    let guard = 0;
+    const run = () => {
+      if (done) return;
+      done = true;
+      setN(0);
+      const t0 = performance.now();
+      /* if the frames stop coming, the true figure goes back on screen */
+      guard = window.setTimeout(() => setN(value), 1400);
+      const tick = (now: number) => {
+        const p = Math.min(1, (now - t0) / 900);
+        setN(Math.round(value * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(tick);
+        else { clearTimeout(guard); setN(value); }
+      };
+      requestAnimationFrame(tick);
+    };
+    if (typeof IntersectionObserver === 'undefined') { run(); return () => clearTimeout(guard); }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); run(); } }, { threshold: 0.35 });
+    io.observe(el);
+    return () => { io.disconnect(); clearTimeout(guard); };
+  }, [value]);
+  return <b ref={ref}>{n}</b>;
+}
+
 export function App() {
   const [lang, setLang] = useState<'en' | 'ar'>(typeof location !== 'undefined' && location.pathname.indexOf('/ar') === 0 ? 'ar' : 'en');
   const [openVal, setOpenVal] = useState<number | null>(null);
@@ -137,6 +183,10 @@ export function App() {
   const togglePath = (k: string) => (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a,button')) return; setPickPath(pickPath === k ? null : k); };
   const [pickCert, setPickCert] = useState<number | null>(null);
   const [pickGrow, setPickGrow] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [solid, setSolid] = useState(false);
+  const [walk, setWalk] = useState(1);
+  const stepsRef = useRef<HTMLOListElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const setOpen = (p: Product | null, el?: HTMLElement) => {
@@ -157,6 +207,48 @@ export function App() {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [open]);
+  useEffect(() => {
+    const onScroll = () => setSolid(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  useEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    document.documentElement.classList.add('mx-mo');
+    const els = Array.from(document.querySelectorAll('[data-rv]'));
+    if (typeof IntersectionObserver === 'undefined') { els.forEach((e) => e.classList.add('in')); return; }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+    }, { threshold: 0.16, rootMargin: '0px 0px -6% 0px' });
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    const w = () => { if (window.innerWidth >= 768) setMenuOpen(false); };
+    window.addEventListener('keydown', k);
+    window.addEventListener('resize', w);
+    return () => { window.removeEventListener('keydown', k); window.removeEventListener('resize', w); };
+  }, [menuOpen]);
+  useEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setWalk(1); return; }
+    const el = stepsRef.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      setWalk(Math.max(0, Math.min(1, (vh * 0.88 - r.top) / Math.max(1, r.height * 0.9))));
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    update();
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
   useEffect(() => {
     setReady(false);
     if (!open || !rootRef.current) return;
@@ -198,19 +290,23 @@ export function App() {
 
   return (
     <div className="mx" ref={rootRef} dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang}>
+      <div className={`mx-top ${solid ? 'solid' : ''}`}>
+        <nav className={`mx-nav ${menuOpen ? 'is-open' : ''}`}>
+          <img className="mx-logo" src={logo} alt="Moxyra Pharma" />
+          <div id="mx-links" className={`mx-links ${menuOpen ? 'is-open' : ''}`}>
+            {T.nav.map(([id, l]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); setMenuOpen(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }}>{x(l)}</a>)}
+          </div>
+          <button type="button" className="mx-lang" onClick={() => { setMenuOpen(false); setLang(lang === 'en' ? 'ar' : 'en'); }}>{lang === 'en' ? 'العربية' : 'English'}</button>
+          <button type="button" className={`mx-burger ${menuOpen ? 'is-open' : ''}`} aria-expanded={menuOpen} aria-controls="mx-links" aria-label={lang === 'en' ? 'Menu' : 'القائمة'} onClick={() => setMenuOpen(!menuOpen)}><span /></button>
+        </nav>
+      </div>
+
       <header className="mx-hero">
         <div className="mx-glow" />
-        <nav className="mx-nav">
-          <img className="mx-logo" src={logo} alt="Moxyra Pharma" />
-          <div className="mx-links">
-            {T.nav.map(([id, l]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); }}>{x(l)}</a>)}
-          </div>
-          <button type="button" className="mx-lang" onClick={() => setLang(lang === 'en' ? 'ar' : 'en')}>{lang === 'en' ? 'العربية' : 'English'}</button>
-        </nav>
         <div className="mx-hero-grid">
           <div className="mx-hero-copy">
             <p className="mx-eyebrow">{x(T.eyebrow)}</p>
-            <h1>{x(T.h1)}</h1>
+            <h1>{x(T.h1).split(' ').map((w, i) => <React.Fragment key={i}>{i > 0 ? ' ' : ''}<span className="mx-w" style={rv(i)}>{w}</span></React.Fragment>)}</h1>
             <p className="mx-lead">{x(T.lead)}</p>
             <div className="mx-cta">
               <button type="button" className="mx-btn mx-btn-light" onClick={() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })}>{x(T.cta1)}</button>
@@ -226,10 +322,10 @@ export function App() {
             ))}
           </div>
         </div>
-        <div className="mx-stats">
+        <div className="mx-stats" data-rv="">
           {(['all', 'available', 'licensed', 'supp'] as const).map((k) => (
             <button type="button" key={k} className="mx-stat" onClick={() => statClick(k)}>
-              <b>{k === 'all' ? products.length : secCount(k)}</b><span>{x(T.statL[k])}</span><i aria-hidden="true">{lang === 'en' ? '↓' : '↓'}</i>
+              <Counter value={k === 'all' ? products.length : secCount(k)} /><span>{x(T.statL[k])}</span><i aria-hidden="true">{lang === 'en' ? '↓' : '↓'}</i>
             </button>
           ))}
         </div>
@@ -238,25 +334,25 @@ export function App() {
       <section id="about" className="mx-sec mx-about">
         <div className="mx-two">
           <div>
-            <h2 className="mx-h2">{x(T.aboutH)}</h2>
+            <h2 className="mx-h2" data-rv="">{x(T.aboutH)}</h2>
             <p className="mx-p">{x(T.aboutP)}</p>
           </div>
           <div className="mx-vm">
-            {[T.vision, T.mission].map((v) => <div key={v[0].en} className="mx-vm-card"><h3>{x(v[0])}</h3><p>{x(v[1])}</p></div>)}
+            {[T.vision, T.mission].map((v, i) => <div key={v[0].en} className="mx-vm-card" data-rv="" style={rv(i + 1)}><h3>{x(v[0])}</h3><p>{x(v[1])}</p></div>)}
           </div>
         </div>
         <div className="mx-values">
           {T.values.map(([a, b], i) => (
-            <button type="button" key={a.en} aria-expanded={openVal === i} className={`mx-tile mx-val ${openVal === i ? 'is-open' : ''}`} onClick={() => setOpenVal(openVal === i ? null : i)}>
+            <button type="button" key={a.en} data-rv="" style={rv(i)} aria-expanded={openVal === i} className={`mx-tile mx-val ${openVal === i ? 'is-open' : ''}`} onClick={() => setOpenVal(openVal === i ? null : i)}>
               <span className="mx-num">0{i + 1}</span><h3>{x(a)}</h3><span className="mx-plus" aria-hidden="true" />
               <span className="mx-reveal"><p>{x(b)}</p></span>
             </button>
           ))}
         </div>
-        <h2 className="mx-h2 mx-what-h">{x(T.whatH)}</h2>
+        <h2 className="mx-h2 mx-what-h" data-rv="">{x(T.whatH)}</h2>
         <div className="mx-what">
           {T.what.map(([a, b], i) => (
-            <button type="button" key={a.en} aria-expanded={openWhat === i} className={`mx-tile mx-wt ${openWhat === i ? 'is-open' : ''}`} onClick={() => setOpenWhat(openWhat === i ? null : i)}>
+            <button type="button" key={a.en} data-rv="" style={rv(i)} aria-expanded={openWhat === i} className={`mx-tile mx-wt ${openWhat === i ? 'is-open' : ''}`} onClick={() => setOpenWhat(openWhat === i ? null : i)}>
               <h4>{x(a)}</h4><span className="mx-plus" aria-hidden="true" />
               <span className="mx-reveal"><p>{x(b)}</p></span>
             </button>
@@ -265,10 +361,10 @@ export function App() {
       </section>
 
       <section id="brands" className="mx-brands">
-        <h2 className="mx-h2 mx-center">{x(T.brandsH)}</h2>
+        <h2 className="mx-h2 mx-center" data-rv="">{x(T.brandsH)}</h2>
         <div className="mx-brand-list">
-          {T.brands.map((b) => (
-            <article key={b.key} className={`mx-brand mx-${b.tone}`}>
+          {T.brands.map((b, i) => (
+            <article key={b.key} data-rv="" style={rv(i)} className={`mx-brand mx-${b.tone}`}>
               <img src={b.img} alt={b.key} />
               <div className="mx-brand-text">
                 <h3>{b.key}</h3>
@@ -284,7 +380,7 @@ export function App() {
       <section id="products" className="mx-sec mx-prod">
         <div className="mx-prod-head">
           <div>
-            <h2 className="mx-h2">{x(T.prodH)}</h2>
+            <h2 className="mx-h2" data-rv="">{x(T.prodH)}</h2>
             <p className="mx-p">{x(T.prodSub)}</p>
           </div>
           <div className="mx-dl">
@@ -343,16 +439,16 @@ export function App() {
       <section id="quality" className="mx-quality">
         <div className="mx-two">
           <div>
-            <h2 className="mx-h2 mx-light">{x(T.qualH)}</h2>
+            <h2 className="mx-h2 mx-light" data-rv="">{x(T.qualH)}</h2>
             <p className="mx-p mx-light-p">{x(T.qualP)}</p>
             <h3 className="mx-sub mx-light">{x(T.certH)}</h3>
             <div className="mx-certs">
-              {T.certs.map(([a, b], i) => <button type="button" key={a} aria-pressed={pickCert === i} className={`mx-cert ${pickCert === i ? 'is-on' : ''}`} onClick={() => setPickCert(pickCert === i ? null : i)}><b>{a}</b><span>{x(b)}</span><em>{x(T.certHeld)}</em></button>)}
+              {T.certs.map(([a, b], i) => <button type="button" key={a} data-rv="" style={rv(i)} aria-pressed={pickCert === i} className={`mx-cert ${pickCert === i ? 'is-on' : ''}`} onClick={() => setPickCert(pickCert === i ? null : i)}><b>{a}</b><span>{x(b)}</span><em>{x(T.certHeld)}</em><Seal /></button>)}
             </div>
           </div>
           <div>
             <h3 className="mx-sub mx-light">{x(T.growH)}</h3>
-            <ol className="mx-steps">
+            <ol className="mx-steps" ref={stepsRef} style={{ '--walk': walk } as React.CSSProperties}>
               {T.grow.map((g, i) => <li key={g.en}><button type="button" aria-pressed={pickGrow === i} className={`mx-step ${pickGrow === i ? 'is-on' : ''}`} onClick={() => setPickGrow(pickGrow === i ? null : i)}><span>{i + 1}</span><b>{x(g)}</b><i aria-hidden="true">✓</i></button></li>)}
             </ol>
           </div>
@@ -360,22 +456,22 @@ export function App() {
       </section>
 
       <section id="partners" className="mx-sec">
-        <h2 className="mx-h2 mx-center">{x(T.whyH)}</h2>
+        <h2 className="mx-h2 mx-center" data-rv="">{x(T.whyH)}</h2>
         <div className="mx-why">
           {T.why.map((w, i) => (
-            <button type="button" key={w.en} aria-pressed={pickWhy === i} className={`mx-tile mx-wy ${pickWhy === i ? 'is-open' : ''}`} onClick={() => setPickWhy(pickWhy === i ? null : i)}>
+            <button type="button" key={w.en} data-rv="" style={rv(i)} aria-pressed={pickWhy === i} className={`mx-tile mx-wy ${pickWhy === i ? 'is-open' : ''}`} onClick={() => setPickWhy(pickWhy === i ? null : i)}>
               <span className="mx-num">0{i + 1}</span><span className="mx-wy-t">{x(w)}</span><span className="mx-tick" aria-hidden="true">✓</span>
             </button>
           ))}
         </div>
         <div className="mx-paths">
-          <div className={`mx-path mx-path-egypt ${pickPath === 'egypt' ? 'is-on' : ''}`} onClick={togglePath('egypt')} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPickPath(pickPath === 'egypt' ? null : 'egypt'); } }} role="group" tabIndex={0} aria-label={x(T.localH)}>
+          <div data-rv="" style={rv(0)} className={`mx-path mx-path-egypt ${pickPath === 'egypt' ? 'is-on' : ''}`} onClick={togglePath('egypt')} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPickPath(pickPath === 'egypt' ? null : 'egypt'); } }} role="group" tabIndex={0} aria-label={x(T.localH)}>
             <h3>{x(T.localH)}</h3>
             <p>{x(T.localP)}</p>
             <ul>{T.local.map((l) => <li key={l.en}><button type="button" aria-pressed={pickLoc === l.en} className={`mx-pill ${pickLoc === l.en ? 'is-on' : ''}`} onClick={() => setPickLoc(pickLoc === l.en ? null : l.en)}>{x(l)}</button></li>)}</ul>
             <a className="mx-btn mx-btn-dark" href={`${SITE}/assets/company-profile/Moxyra-Pharma-Egypt-Company-Profile.pdf`} target="_blank" rel="noopener noreferrer">{x(T.dlEgypt)}</a>
           </div>
-          <div className={`mx-path mx-path-export ${pickPath === 'export' ? 'is-on' : ''}`} onClick={togglePath('export')} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPickPath(pickPath === 'export' ? null : 'export'); } }} role="group" tabIndex={0} aria-label={x(T.intlH)}>
+          <div data-rv="" style={rv(1)} className={`mx-path mx-path-export ${pickPath === 'export' ? 'is-on' : ''}`} onClick={togglePath('export')} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setPickPath(pickPath === 'export' ? null : 'export'); } }} role="group" tabIndex={0} aria-label={x(T.intlH)}>
             <h3>{x(T.intlH)}</h3>
             <p>{x(T.intlP)}</p>
             <ul>{T.intl.map((l) => <li key={l.en}><button type="button" aria-pressed={pickLoc === l.en} className={`mx-pill ${pickLoc === l.en ? 'is-on' : ''}`} onClick={() => setPickLoc(pickLoc === l.en ? null : l.en)}>{x(l)}</button></li>)}</ul>
@@ -387,7 +483,7 @@ export function App() {
       <section id="contact" className="mx-contact">
         <div className="mx-two">
           <div>
-            <h2 className="mx-h2 mx-light">{x(T.contactH)}</h2>
+            <h2 className="mx-h2 mx-light" data-rv="">{x(T.contactH)}</h2>
             <p className="mx-p mx-light-p">{x(T.contactP)}</p>
             <dl className="mx-dl2">
               <dt>{x(T.email)}</dt><dd dir="ltr">info@moxyrapharma.com</dd>
@@ -395,7 +491,7 @@ export function App() {
               <dt>{x(T.hq)}</dt><dd>{x(T.hqV)}</dd>
             </dl>
           </div>
-          <div className="mx-form">
+          <div className="mx-form" data-rv="" style={rv(1)}>
             <h3>{x(T.formH)}</h3>
             <p>{x(T.formP)}</p>
             <label>{x(T.fName)}<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
