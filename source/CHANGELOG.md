@@ -40,3 +40,14 @@ Requested: the homepage had no navigation at all on a phone (the five links are 
 - `site/`: rebuilt. New bundle `app/index-DFZaI2iJ.js` and stylesheet `app/index-qyZkg9KP.css`; `en/index.html` and `ar/index.html` point at them. Product pages, images, PDFs and the legacy files are untouched.
 - `source/baseline.sha256`: regenerated. It had drifted before this change — `verify.py` was reporting 13 changed files and 60 files missing from the baseline (the product pages, the PDFs, `app/`), so it could not pass. It now covers all 111 files in `site/` and passes.
 - To rebuild: the images the source imports must be present in `source/concept-src/photos/`. They are not tracked here (size rule). The built copies in `site/app/` are byte-identical to the originals and can be renamed back: `logo-4wvwLmu7.png` → `logo.png`, `conditioner-hero-SYjYH7_Q.webp` → `conditioner-hero.webp`, and so on.
+
+## Page-wide motion (Jan 1 2027, same branch)
+Second pass, after he approved the menu and the step walk and asked for the rest of the reference site's movement.
+
+- Hero headline arrives word by word (70ms apart), in both languages; the Arabic line splits on its own words and reads right to left.
+- One shared reveal: anything marked `data-rv` rises 18px and fades in the first time it is reached, with a 90ms stagger through `--i`. Applied to section headings, the value and what-we-do tiles, the brand cards, the certifications, the why tiles and the two partnership cards, and the contact form. The hidden state only exists under `.mx-mo`, which the script adds when motion is allowed, so no JavaScript means the page is simply visible.
+- The three certifications draw a small seal (circle, then tick) once their card is in view.
+- The four hero figures get a hairline above them that draws across, and they still count up when reached. The count now starts from the true figure on screen rather than from zero, so a reader who never reaches them never sees a false number.
+- Products become a swipeable shelf on phones: horizontal, snapping, next card peeking, full bleed to the screen edge. Right to left follows the page direction.
+- The header moved out of the hero into a sticky bar: dark over the hero, white with a shadow once you scroll, so the menu is always one tap away.
+- All of it sits inside `prefers-reduced-motion:no-preference`. With reduced motion there is no class, no animation and no hidden element: every reveal is already at rest, the seals are drawn, the hairline is full width and the step list is fully lit. Verified at phone width in both languages.
