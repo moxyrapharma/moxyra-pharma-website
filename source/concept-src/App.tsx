@@ -187,6 +187,7 @@ export function App() {
   const [solid, setSolid] = useState(false);
   const [walk, setWalk] = useState(1);
   const stepsRef = useRef<HTMLOListElement>(null);
+  const washRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const setOpen = (p: Product | null, el?: HTMLElement) => {
@@ -222,6 +223,15 @@ export function App() {
       entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
     }, { threshold: 0.16, rootMargin: '0px 0px -6% 0px' });
     els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = washRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) { el.classList.add('is-washed'); io.disconnect(); }
+    }, { threshold: 0.1, rootMargin: '0px 0px -8% 0px' });
+    io.observe(el);
     return () => io.disconnect();
   }, []);
   useEffect(() => {
@@ -455,6 +465,7 @@ export function App() {
         </div>
       </section>
 
+      <div className="mx-wash" ref={washRef}>
       <section id="partners" className="mx-sec">
         <h2 className="mx-h2 mx-center" data-rv="">{x(T.whyH)}</h2>
         <div className="mx-why">
@@ -479,6 +490,7 @@ export function App() {
           </div>
         </div>
       </section>
+      </div>
 
       <section id="contact" className="mx-contact">
         <div className="mx-two">
