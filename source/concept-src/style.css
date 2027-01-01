@@ -337,16 +337,20 @@ body { background: #fff; }
 .mx-wy { background:#dccbf3; }
 .mx-tile:hover, .mx-tile:focus-visible { background:#d3bdee; border-color:var(--mx-purple); }
 .mx-tile.is-open:hover { background:linear-gradient(160deg,#2b1a4a,#4a2a7a); }
-/* round 5b: medium and small hero images never cover each other */
-.mx-hero-art .mx-art-a { height:96%; top:2%; }
-.mx-hero-art .mx-art-b { height:50%; top:6%; }
-.mx-hero-art .mx-art-c { height:40%; bottom:2%; }
-/* round 5c: on mobile the three hero images sit side by side with minimal overlap */
-@media (max-width:767px) {
-  .mx-hero-art .mx-art-a { height:76%; top:0; }
-  .mx-hero-art .mx-art-b { height:44%; top:0; }
-  .mx-hero-art .mx-art-c { height:34%; bottom:0; inset-inline-start:0; }
-}
+/* round 5b/11/12: one tidy grid at every width. The big tile takes the full
+   height of the art box, the two small tiles are both 48% of it and stack flush
+   top and bottom, so the gutters come out equal on both axes. The box takes the
+   ratio that makes the big tile (80% wide for its height) plus one equal tile
+   column plus a 4% gutter add up to the column width: nothing overlaps, and no
+   empty band is left between, beside or under the tiles at any width. Each
+   image keeps its own 4:5 ratio, uncropped. */
+.mx-hero-art { aspect-ratio:350/286; height:auto; }
+.mx-hero-art .mx-art-a { height:100%; top:0; }
+.mx-hero-art .mx-art-b { height:48%; top:0; inset-inline-start:0; }
+.mx-hero-art .mx-art-c { height:48%; bottom:0; inset-inline-start:0; }
+/* the shadow stays under its own tile, so it can never paint a dark rectangle
+   across the neighbouring image */
+.mx-hero-art img { box-shadow:0 18px 30px -14px rgba(0,0,0,.55); }
 
 /* round 6: Our Brands images whole; interactive partnership cards; WhatsApp icon */
 .mx-brand { flex-direction:column; align-items:stretch; min-height:0; background:#1d1033; }
