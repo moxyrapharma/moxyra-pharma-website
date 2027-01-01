@@ -213,16 +213,52 @@ export function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+  /* Reveal as you scroll. Nothing on the page has a hidden resting state: the
+     entrance animation is the only thing that ever hides anything, and it runs
+     from an attribute React never rewrites, so a blocked script, a tap, a
+     re-render or a browser whose trigger never fires leaves a readable page. */
   useEffect(() => {
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    document.documentElement.classList.add('mx-mo');
-    const els = Array.from(document.querySelectorAll('[data-rv]'));
-    if (typeof IntersectionObserver === 'undefined') { els.forEach((e) => e.classList.add('in')); return; }
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
-    }, { threshold: 0.16, rootMargin: '0px 0px -6% 0px' });
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
+    const root = document.documentElement;
+    root.classList.add('mx-mo');
+    const els = Array.from(document.querySelectorAll<HTMLElement>('[data-rv]'));
+    const mark = (el: HTMLElement) => { el.setAttribute('data-rv-in', ''); };
+    const all = () => els.forEach(mark);
+    if (!els.length) return () => { root.classList.remove('mx-mo'); };
+    let stopped = false, raf = 0, ticks = 0, iv = 0, net = 0;
+    function onScroll() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; pass(); }); }
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (iv) clearInterval(iv);
+      if (raf) cancelAnimationFrame(raf);
+    };
+    /* mark everything that has reached the line, count what is still below it.
+       Geometry only: no observer support and no scroll event required. */
+    function pass() {
+      ticks++;
+      let left = 0;
+      const edge = (window.innerHeight || root.clientHeight || 720) * 0.94;
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        if (el.hasAttribute('data-rv-in')) continue;
+        if (el.getBoundingClientRect().top < edge) mark(el); else left++;
+      }
+      if (!left) stop();
+    }
+    try { pass(); } catch { all(); }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    /* belt: a slow timer repeats the same geometry pass even if no scroll event
+       ever arrives on this browser */
+    iv = window.setInterval(pass, 600);
+    /* braces: if that loop never got going, everything is shown at once */
+    net = window.setTimeout(() => { if (ticks < 2) all(); }, 3000);
+    const onErr = () => all();
+    window.addEventListener('error', onErr);
+    return () => { stop(); clearTimeout(net); window.removeEventListener('error', onErr); root.classList.remove('mx-mo'); };
   }, []);
   useEffect(() => {
     if (!menuOpen) return;
